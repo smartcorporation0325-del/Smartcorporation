@@ -47,6 +47,11 @@ Inspirado en el "Instantáneo" y el "Pensar" de Muse. El modo se elige solo, con
 
 Por defecto **los tres modos usan el mismo modelo**, así que Ancla suena igual que antes. Para probar un modelo más rápido en el modo rápido, en Render agrega `ANTHROPIC_FAST_MODEL` (por ejemplo `claude-sonnet-5-5`) y compara. Cada respuesta deja una línea en los registros, solo con cifras (sin contenido ni teléfonos), por ejemplo `turno: modo=fast modelo=… esfuerzo=low 2310ms entrada=… salida=… cache=…`. Para volver atrás, borra la variable. Otras variables: `ANTHROPIC_DEEP_MODEL` y `ANTHROPIC_DEEP_EFFORT` (por defecto `high`). Haiku no tiene respaldo del lado del servidor y es el que más puede cambiar el tono: compara con cuidado antes de dejarlo.
 
+## Recordatorios que se repiten y fotos con fechas
+"Recuérdame la pastilla todos los días a las 8", "los martes saco la basura", "cada día 15 pago la luz": Ancla guarda la regla (todos los días, de lunes a viernes, ciertos días de la semana o un día del mes) y, cada vez que suena, lo pasa a la próxima. Si no contestas, a los 45 min pregunta una sola vez más, suave; si escribes cualquier cosa antes, ese segundo aviso se cancela. "Ya no me recuerdes la pastilla" lo detiene. Necesita las columnas `repeat` y `nudge` de `ancla_reminders` (ver `supabase/schema.sql`); sin ellas, los recordatorios suenan una sola vez.
+
+Si le mandas foto de algo con fecha (tarjeta de una cita, invitación, recibo), Ancla guarda la fecha y te avisa con tiempo, calculando hacia atrás cuándo salir o pagar.
+
 ## Modo "acompáñame"
 Escribe "acompáñame 45 min con el informe" (o acepta cuando Ancla te lo ofrece) y abre una sesión: te da el primer paso, te escribe cortito cada 15 min ("¿cómo vas? ¿sigues con eso?", con botones como "Voy bien", "Me distraje", "Ya terminé") y al final celebra lo que hiciste. Si terminas antes o dices que paras, la sesión se cierra. Empezar la sesión marca la tarea como empezada, así el estimador de tiempos mide cuánto te tomó. Los check-ins de la sesión salen aunque hayas apagado los mensajes por iniciativa propia, porque la pediste tú. Necesita la columna `companion` de `ancla_users` (ver `supabase/schema.sql`).
 

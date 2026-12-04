@@ -78,6 +78,8 @@ const reminderFromRow = (r: Row): Reminder => ({
   quote: r.quote,
   saidAt: r.said_at,
   status: r.status,
+  repeat: r.repeat ?? "",
+  nudge: r.nudge ?? false,
 });
 
 function check<T>(res: { data: T; error: { message: string } | null }): T {
@@ -214,15 +216,31 @@ export class SupabaseStore implements Store {
       .map((r: Row): ChatMessage => ({ userId: r.user_id, role: r.role, text: r.text, createdAt: r.created_at }));
   }
 
+  // true si la base no tiene aún las columnas repeat/nudge (falta correr el SQL): los recordatorios suenan una vez.
+  private noRepeatColumns = false;
+
   async addReminders(rs: NewReminder[]) {
     if (rs.length === 0) return [];
-    const rows = check(
-      await this.db
-        .from("ancla_reminders")
-        .insert(rs.map((r) => ({ user_id: r.userId, remind_at: r.remindAt, text: r.text, quote: r.quote, said_at: r.saidAt })))
-        .select(),
-    );
-    return (rows ?? []).map(reminderFromRow);
+    const rowsFor = (withRepeat: boolean) =>
+      rs.map((r) => ({
+        user_id: r.userId,
+        remind_at: r.remindAt,
+        text: r.text,
+        quote: r.quote,
+        said_at: r.saidAt,
+        ...(withRepeat ? { repeat: r.repeat ?? "", nudge: r.nudge ?? false } : {}),
+      }));
+    let res = await this.db.from("ancla_reminders").insert(rowsFor(!this.noRepeatColumns)).select();
+    if (res.error && !this.noRepeatColumns && (res.error.code === "PGRST204" || res.error.code === "42703")) {
+      this.noRepeatColumns = true;
+      console.warn("AVISO: faltan las columnas repeat/nudge de ancla_reminders (corre supabase/schema.sql); no se repiten");
+      res = await this.db.from("ancla_reminders").insert(rowsFor(false)).select();
+    }
+    return (check(res) ?? []).map(reminderFromRow);
+  }
+
+  async rescheduleReminder(id: string, remindAt: string) {
+    check(await this.db.from("ancla_reminders").update({ remind_at: remindAt }).eq("id", id));
   }
 
   async listPendingReminders(userId: string) {

@@ -107,6 +107,11 @@ export class MemoryStore implements Store {
     });
   }
 
+  async rescheduleReminder(id: string, remindAt: string) {
+    const r = this.reminders.get(id);
+    if (r) r.remindAt = remindAt;
+  }
+
   async listPendingReminders(userId: string) {
     return [...this.reminders.values()]
       .filter((r) => r.userId === userId && r.status === "pending")

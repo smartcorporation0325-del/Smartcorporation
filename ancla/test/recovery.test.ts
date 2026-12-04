@@ -95,7 +95,7 @@ test("servidor reiniciado a mitad de camino: el mensaje se retoma al volver", as
 test("si ya había respuesta y solo falló el envío, se reenvía sin volver a pensar", async () => {
   const { store, brain, sender, deps, advance } = setup();
   await knownUser(store);
-  brain.next = { reminders: [{ when: "2026-11-23T08:15", text: "tomar agua", quote: "tomar agua" }] };
+  brain.next = { reminders: [{ when: "2026-11-23T08:15", text: "tomar agua", quote: "tomar agua", repeat: "" }] };
   sender.failures = 1; // falla el envío de la respuesta
   await handleInbound(deps, msg("w3", "Recuérdame en 15 minutos tomar agua"));
   assert.equal(sender.sent.length, 0);

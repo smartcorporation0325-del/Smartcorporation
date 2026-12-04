@@ -151,6 +151,10 @@ join ancla_users u on u.id = g.user_id
 group by u.name, u.phone, dia
 order by dia desc, costo_usd desc;
 
+-- Recordatorios que se repiten y segundo aviso suave (diciembre 2026).
+alter table ancla_reminders add column if not exists repeat text not null default '';
+alter table ancla_reminders add column if not exists nudge boolean not null default false;
+
 -- Modo "acompáñame" (noviembre 2026): la sesión en curso de cada persona.
 alter table ancla_users add column if not exists companion jsonb;
 notify pgrst, 'reload schema';

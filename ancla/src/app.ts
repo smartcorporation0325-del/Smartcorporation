@@ -7,6 +7,7 @@ import { helpText, matchCommand, privacyText, welcomeText, WELCOME_BUTTONS } fro
 import { dueEvent, dueReminders, withinServiceWindow, type DueEvent } from "./scheduler.ts";
 import { localParts } from "./time.ts";
 import { voiceCostUsd } from "./pricing.ts";
+import { nextOccurrence } from "./recurrence.ts";
 import { transcribe } from "./transcribe.ts";
 import type { PendingInbound } from "./store/index.ts";
 import type { Reminder, TurnInput, User } from "./types.ts";
@@ -356,6 +357,29 @@ async function sendProactive(deps: AppDeps, user: User, ev: DueEvent, now: Date,
     throw err;
   }
   // Si el cerebro falla antes de llegar aquí, el recordatorio sigue pendiente y se reintenta en el próximo tick.
-  if (ev === "reminder") await deps.store.setReminderStatus(reminders.map((r) => r.id), "sent");
+  if (ev === "reminder") await settleReminders(deps, fresh, reminders, now);
   await deliver(deps, user.phone, turn, inWindow);
+}
+
+// Si no contesta a un recordatorio que se repite (la pastilla, la basura), se le pregunta una vez más, suave.
+export const NUDGE_AFTER_MINUTES = 45;
+
+/** Después de mandar recordatorios: los que se repiten pasan a su próxima vez (con un segundo aviso); el resto, enviados. */
+async function settleReminders(deps: AppDeps, user: User, reminders: Reminder[], now: Date) {
+  const done: string[] = [];
+  for (const r of reminders) {
+    const next = r.repeat && !r.nudge ? nextOccurrence(r.repeat, r.remindAt, user.timezone, now) : null;
+    if (!next) {
+      done.push(r.id);
+      continue;
+    }
+    await deps.store.rescheduleReminder(r.id, next);
+    const nudgeAt = now.getTime() + NUDGE_AFTER_MINUTES * 60_000;
+    if (nudgeAt < Date.parse(next)) {
+      await deps.store.addReminders([
+        { userId: user.id, remindAt: new Date(nudgeAt).toISOString(), text: r.text, quote: r.quote, saidAt: r.saidAt, repeat: "", nudge: true },
+      ]);
+    }
+  }
+  if (done.length) await deps.store.setReminderStatus(done, "sent");
 }

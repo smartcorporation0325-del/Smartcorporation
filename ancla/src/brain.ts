@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { config } from "./config.ts";
 import { countryFromPhone } from "./dialect.ts";
+import { describeRepeat, normalizeRepeat } from "./recurrence.ts";
 import { estimateFactor, minutesBetween, realisticMinutes, timingContext, timingSamples } from "./estimates.ts";
 import { MODE_LABEL, planFor, type Mode } from "./modes.ts";
 import { costUsd, type Usage } from "./pricing.ts";
@@ -150,11 +151,15 @@ export const OUTPUT_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["when", "text", "quote"],
+        required: ["when", "text", "quote", "repeat"],
         properties: {
-          when: { type: "string", description: "Hora local de la persona: YYYY-MM-DDTHH:MM" },
+          when: { type: "string", description: "Hora local de la persona: YYYY-MM-DDTHH:MM (la primera vez)" },
           text: { type: "string", description: "Qué recordarle" },
           quote: { type: "string", description: "Sus palabras textuales" },
+          repeat: {
+            type: "string",
+            description: "Vacío si es una sola vez; daily, weekdays (lunes a viernes), weekly:1,4 (0 = domingo … 6 = sábado) o monthly:15",
+          },
         },
       },
     },
@@ -221,7 +226,8 @@ function eventText(input: Extract<TurnInput, { type: "event" }>, ctx: BrainConte
   }
   if (input.name !== "reminder") return EVENT_TEXT[input.name];
   const lines = input.reminders.map(
-    (r) => `- Dijo (${whenPhrase(r.saidAt, ctx.now, ctx.user.timezone)}): "${r.quote || r.text}" → recordarle: ${r.text}`,
+    (r) =>
+      `- ${r.nudge ? "SEGUNDO AVISO (no contestó al primero) — " : ""}Dijo (${whenPhrase(r.saidAt, ctx.now, ctx.user.timezone)}): "${r.quote || r.text}" → recordarle: ${r.text}${r.repeat ? ` (se repite ${describeRepeat(r.repeat)})` : ""}`,
   );
   return [
     "EVENTO reminder: toca recordarle esto, que ella misma dijo o te pidió:",
@@ -265,7 +271,9 @@ export function buildContext(ctx: BrainContext): string {
       const when = at.date === local.date ? `hoy ${at.time}` : `${at.date} ${at.time}`;
       const late = new Date(r.remindAt).getTime() <= now.getTime() ? " — VENCIDO" : "";
       const said = r.quote ? ` — ella dijo: "${r.quote}" (${whenPhrase(r.saidAt, now, user.timezone)})` : "";
-      lines.push(`r${i + 1} [${when}${late}] ${r.text}${said}`);
+      const repeats = r.repeat ? ` (se repite ${describeRepeat(r.repeat)})` : "";
+      const nudge = r.nudge ? " (segundo aviso pendiente)" : "";
+      lines.push(`r${i + 1} [${when}${late}]${repeats}${nudge} ${r.text}${said}`);
     });
   }
   const todays = ctx.history
@@ -413,7 +421,12 @@ export function normalizeOutput(raw: unknown): BrainOutput {
     reminders: (Array.isArray(o.reminders) ? o.reminders : [])
       .filter((r: any) => r && typeof r.when === "string" && typeof r.text === "string" && r.text.trim())
       .slice(0, 5)
-      .map((r: any) => ({ when: r.when.trim(), text: r.text.trim().slice(0, 300), quote: str(r.quote).slice(0, 300) })),
+      .map((r: any) => ({
+        when: r.when.trim(),
+        text: r.text.trim().slice(0, 300),
+        quote: str(r.quote).slice(0, 300),
+        repeat: normalizeRepeat(r.repeat),
+      })),
     cancel_reminder_refs: strArr(o.cancel_reminder_refs),
     observation: {
       activity: str(ob.activity).slice(0, 200),

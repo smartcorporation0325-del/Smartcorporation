@@ -4,6 +4,7 @@ import { chooseMode, type Mode } from "./modes.ts";
 import { countryFromPhone } from "./dialect.ts";
 import type { Store } from "./store/index.ts";
 import { costUsd, type Usage, type UsageRecord } from "./pricing.ts";
+import { nextOccurrence } from "./recurrence.ts";
 import { isValidTime, isValidTimeZone, localMidnightIso, localToIso } from "./time.ts";
 import type { BrainOutput, Item, Reminder, TurnInput, User } from "./types.ts";
 
@@ -76,7 +77,7 @@ export async function runTurn(
 
   const since = new Date(now.getTime() - OBSERVATION_DAYS_IN_CONTEXT * DAY_MS).toISOString();
   const timingSince = new Date(now.getTime() - TIMING_DAYS * DAY_MS).toISOString();
-  const [items, history, doneToday, reminders, observations, timed] = await Promise.all([
+  const [items, history, doneToday, allReminders, observations, timed] = await Promise.all([
     store.listActiveItems(user.id),
     store.recentMessages(user.id, HISTORY_LIMIT),
     store.countDoneSince(user.id, localMidnightIso(now, user.timezone)),
@@ -84,6 +85,14 @@ export async function runTurn(
     store.listObservationsSince(user.id, since, 40),
     store.listTimedItemsSince(user.id, timingSince, TIMING_LIMIT),
   ]);
+
+  // Si escribe, ya está presente: los segundos avisos pendientes sobran.
+  let reminders = allReminders;
+  if (input.type === "message") {
+    const nudges = allReminders.filter((r) => r.nudge);
+    if (nudges.length) await store.setReminderStatus(nudges.map((r) => r.id), "cancelled");
+    reminders = allReminders.filter((r) => !r.nudge);
+  }
 
   const kind = input.type === "message" ? "message" : "event";
   const out = await deps.brain.think({
@@ -160,13 +169,16 @@ export async function applyOutput(
   let room = MAX_PENDING_REMINDERS - (reminders.length - cancelIds.length);
   const newReminders: Parameters<Store["addReminders"]>[0] = [];
   for (const r of out.reminders) {
-    const iso = localToIso(r.when, user.timezone);
+    let iso = localToIso(r.when, user.timezone);
     if (!iso || room <= 0) continue;
+    // "Todos los días a las 8", dicho a las 10: la primera vez es mañana.
+    if (r.repeat && Date.parse(iso) <= now.getTime()) iso = nextOccurrence(r.repeat, iso, user.timezone, now);
+    if (!iso) continue;
     const t = Date.parse(iso);
     if (t <= now.getTime() || t > horizon) continue; // pasado o demasiado lejano
     const same = (x: { remindAt: string; text: string }) => x.remindAt === iso && x.text === r.text;
     if (reminders.some(same) || newReminders.some(same)) continue;
-    newReminders.push({ userId: user.id, remindAt: iso, text: r.text, quote: r.quote, saidAt: nowIso });
+    newReminders.push({ userId: user.id, remindAt: iso, text: r.text, quote: r.quote, saidAt: nowIso, repeat: r.repeat });
     room--;
   }
   if (newReminders.length) await store.addReminders(newReminders);

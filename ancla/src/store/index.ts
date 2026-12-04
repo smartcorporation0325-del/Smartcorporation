@@ -41,6 +41,8 @@ export interface Store {
   addReminders(reminders: NewReminder[]): Promise<Reminder[]>;
   listPendingReminders(userId: string): Promise<Reminder[]>; // orden por fecha
   setReminderStatus(ids: string[], status: "sent" | "cancelled"): Promise<void>;
+  /** Mueve un recordatorio que se repite a su próxima vez (sigue pendiente). */
+  rescheduleReminder(id: string, remindAt: string): Promise<void>;
 
   addObservation(o: Observation): Promise<void>;
   listObservationsSince(userId: string, sinceIso: string, limit: number): Promise<Observation[]>; // cronológico

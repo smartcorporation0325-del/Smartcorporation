@@ -91,7 +91,7 @@ export interface BrainOutput {
   new_notes: string[];
   voice: string; // "" = sin cambio
   new_routines: string[];
-  reminders: { when: string; text: string; quote: string }[]; // when = hora local YYYY-MM-DDTHH:MM
+  reminders: { when: string; text: string; quote: string; repeat: string }[]; // when = hora local YYYY-MM-DDTHH:MM; repeat "" = una vez
   cancel_reminder_refs: string[]; // refs cortas tipo "r2"
   observation: { activity: string; state: ActivityState; note: string }; // activity "" = nada que anotar
   people: Person[];
@@ -126,6 +126,8 @@ export interface Reminder {
   quote: string; // lo que ella dijo, textual
   saidAt: string; // ISO UTC de cuándo lo dijo
   status: "pending" | "sent" | "cancelled";
+  repeat?: string; // "" = una sola vez; ver recurrence.ts ("daily", "weekdays", "weekly:1,4", "monthly:15")
+  nudge?: boolean; // segundo aviso suave porque no contestó al primero
 }
 
 /** Una foto de lo que estaba haciendo y cómo estaba en un momento; de noche se analizan juntas. */

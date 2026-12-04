@@ -33,6 +33,9 @@ Usarla unos 7 días y anotar qué sirve y qué molesta. Es lo que más mejora el
 - [x] Botones de respuesta rápida
 - [x] Estimador real de tiempos: guarda lo que ella calcula, mide de "empecé" a "terminé" y le dice "dices 10 min, te suele tomar 25" (con 3 tareas medidas ya calcula su factor)
 - [x] Modo "acompáñame": sesión de trabajo con check-ins suaves ("acompáñame 45 min con el informe"); hay que correr una línea de SQL (`companion` en `ancla_users`)
+- [x] Recordatorios que se repiten (diario, días de semana, días puntuales, mensual) con segundo aviso suave si no contesta
+- [x] Foto con fecha (cita, invitación, recibo) → pendiente y recordatorios con tiempo
+- [ ] Listas con nombre ("lista del súper")
 - [ ] Conectar Google Calendar (hoy solo sabe lo que le dices)
 - [x] Respuestas en nota de voz con OpenAI (activas). ElevenLabs quedó conectado en el código, pero sus voces de biblioteca exigen plan pagado. Falta elegir una voz que no suene a IA (`TTS_VOICE`, `TTS_INSTRUCTIONS`; se pueden probar gratis en openai.fm)
 - [ ] Corregir su memoria ("eso no es así") y resumen semanal de "esto aprendí de ti"

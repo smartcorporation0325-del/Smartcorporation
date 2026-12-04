@@ -306,13 +306,13 @@ test("conversión de hora local a UTC y frases de tiempo", () => {
 test("crea recordatorios con sus palabras, ignora los inválidos y evita duplicados", async () => {
   const { deps, brain, store } = setup(new Date("2026-11-23T14:00:00Z")); // 08:00 CDMX
   const user = await getOrCreateUser(store, "521555");
-  const r = { when: "2026-11-23T15:00", text: "Llamar al dentista", quote: "después del almuerzo llamo al dentista" };
+  const r = { when: "2026-11-23T15:00", text: "Llamar al dentista", quote: "después del almuerzo llamo al dentista", repeat: "" };
   brain.next = {
     reminders: [
       r,
-      { when: "2026-11-23T07:00", text: "ya pasó", quote: "" }, // en el pasado
-      { when: "mañana", text: "formato malo", quote: "" },
-      { when: "2027-06-01T10:00", text: "muy lejano", quote: "" },
+      { when: "2026-11-23T07:00", text: "ya pasó", quote: "", repeat: "" }, // en el pasado
+      { when: "mañana", text: "formato malo", quote: "", repeat: "" },
+      { when: "2027-06-01T10:00", text: "muy lejano", quote: "", repeat: "" },
     ],
   };
   await runTurn(deps, user, { type: "message", text: "después del almuerzo llamo al dentista" });
