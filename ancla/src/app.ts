@@ -10,7 +10,8 @@ import { voiceCostUsd } from "./pricing.ts";
 import { nextOccurrence } from "./recurrence.ts";
 import { transcribe } from "./transcribe.ts";
 import type { PendingInbound } from "./store/index.ts";
-import type { Reminder, TurnInput, User } from "./types.ts";
+import type { Reminder, TurnInput, User, WeekSummary } from "./types.ts";
+import { timingSamples } from "./estimates.ts";
 import { downloadMedia, type InboundMessage, type Sender } from "./whatsapp.ts";
 
 export interface AppDeps extends Deps {
@@ -319,7 +320,9 @@ async function sendProactive(deps: AppDeps, user: User, ev: DueEvent, now: Date,
           ? { checkinAt: null }
           : ev === "companion_end"
             ? { companion: null, checkinAt: null }
-            : null;
+            : ev === "weekly"
+              ? { lastWeeklyDate: today }
+              : null;
   const session = user.companion ?? null;
   let fresh = mark ? await deps.store.updateUser(user.id, mark) : user;
   const turnDeps = { ...deps, now: () => now };
@@ -343,7 +346,9 @@ async function sendProactive(deps: AppDeps, user: User, ev: DueEvent, now: Date,
       ? { type: "event", name: "reminder", reminders }
       : ev === "companion_end"
         ? { type: "event", name: "companion_end", session: session! }
-        : { type: "event", name: ev };
+        : ev === "weekly"
+          ? { type: "event", name: "weekly", week: await weekSummary(deps, fresh, now) }
+          : { type: "event", name: ev };
   let turn: TurnResult;
   try {
     turn = await runTurn(turnDeps, fresh, input);
@@ -382,4 +387,21 @@ async function settleReminders(deps: AppDeps, user: User, reminders: Reminder[],
     }
   }
   if (done.length) await deps.store.setReminderStatus(done, "sent");
+}
+
+/** Lo que hizo en los últimos 7 días, contado por el código (el modelo solo lo cuenta bonito). */
+async function weekSummary(deps: AppDeps, user: User, now: Date): Promise<WeekSummary> {
+  const since = new Date(now.getTime() - 7 * 86_400_000).toISOString();
+  const [done, open, observations] = await Promise.all([
+    deps.store.listDoneItemsSince(user.id, since, 50),
+    deps.store.listActiveItems(user.id),
+    deps.store.listObservationsSince(user.id, since, 500),
+  ]);
+  return {
+    done: done.slice(0, 12).map((i) => i.title),
+    doneCount: done.length,
+    stillOpen: open.length,
+    timing: timingSamples(done).slice(-5).map(({ title, estimate, actual }) => ({ title, estimate, actual })),
+    observations: observations.length,
+  };
 }

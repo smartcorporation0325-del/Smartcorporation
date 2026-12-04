@@ -47,6 +47,11 @@ Inspirado en el "Instantáneo" y el "Pensar" de Muse. El modo se elige solo, con
 
 Por defecto **los tres modos usan el mismo modelo**, así que Ancla suena igual que antes. Para probar un modelo más rápido en el modo rápido, en Render agrega `ANTHROPIC_FAST_MODEL` (por ejemplo `claude-sonnet-5-5`) y compara. Cada respuesta deja una línea en los registros, solo con cifras (sin contenido ni teléfonos), por ejemplo `turno: modo=fast modelo=… esfuerzo=low 2310ms entrada=… salida=… cache=…`. Para volver atrás, borra la variable. Otras variables: `ANTHROPIC_DEEP_MODEL` y `ANTHROPIC_DEEP_EFFORT` (por defecto `high`). Haiku no tiene respaldo del lado del servidor y es el que más puede cambiar el tono: compara con cuidado antes de dejarlo.
 
+## Listas y resumen semanal
+**Listas con nombre:** "agrega leche y pan a la del súper", "para el viaje necesito el cargador", "ya compré la leche", "¿qué tengo en la lista del súper?". Se guardan en la tabla `ancla_list_items` y `/olvidar todo` las borra.
+
+**Resumen semanal:** el domingo a las 17:00 (hora de cada persona) Ancla manda la semana en un mensaje: lo que sí hiciste, una cosa que aprendió de ti (por ejemplo, tus tiempos reales) y una propuesta suave para el lunes. Los números (qué terminaste, cuánto te tomó) los calcula el código; el modelo solo los cuenta. Día y hora: `WEEKLY_DAY` (0 = domingo) y `WEEKLY_TIME` (por defecto `17:00`). Necesita la columna `last_weekly_date` de `ancla_users`; sin ella no se manda.
+
 ## Recordatorios que se repiten y fotos con fechas
 "Recuérdame la pastilla todos los días a las 8", "los martes saco la basura", "cada día 15 pago la luz": Ancla guarda la regla (todos los días, de lunes a viernes, ciertos días de la semana o un día del mes) y, cada vez que suena, lo pasa a la próxima. Si no contestas, a los 45 min pregunta una sola vez más, suave; si escribes cualquier cosa antes, ese segundo aviso se cancela. "Ya no me recuerdes la pastilla" lo detiene. Necesita las columnas `repeat` y `nudge` de `ancla_reminders` (ver `supabase/schema.sql`); sin ellas, los recordatorios suenan una sola vez.
 

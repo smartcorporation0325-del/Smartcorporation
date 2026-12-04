@@ -22,6 +22,7 @@ export interface User {
   lastInboundAt: string | null; // ISO; para la ventana de 24 h de WhatsApp
   lastMorningDate: string | null; // "YYYY-MM-DD" local del último buenos días enviado
   lastEveningDate: string | null; // "YYYY-MM-DD" local del último cierre enviado
+  lastWeeklyDate?: string | null; // "YYYY-MM-DD" local del último resumen semanal (undefined = la base no tiene la columna)
   checkinAt: string | null; // ISO; próximo check-in programado ("¿empezaste?")
   companion?: Companion | null; // sesión "acompáñame" en curso
   createdAt: string;
@@ -62,6 +63,7 @@ export type TurnInput =
   | { type: "message"; text: string; image?: { mediaType: string; base64: string }; firstContact?: boolean; voiceReply?: boolean }
   | { type: "event"; name: "morning" | "evening" | "checkin" }
   | { type: "event"; name: "companion_end"; session: Companion }
+  | { type: "event"; name: "weekly"; week: WeekSummary }
   | { type: "event"; name: "reminder"; reminders: Reminder[] };
 
 /** Salida estructurada que devuelve el modelo en cada turno. */
@@ -93,6 +95,7 @@ export interface BrainOutput {
   new_routines: string[];
   reminders: { when: string; text: string; quote: string; repeat: string }[]; // when = hora local YYYY-MM-DDTHH:MM; repeat "" = una vez
   cancel_reminder_refs: string[]; // refs cortas tipo "r2"
+  list_changes: { list: string; add: string[]; remove: string[]; clear: boolean }[]; // listas con nombre ("súper")
   observation: { activity: string; state: ActivityState; note: string }; // activity "" = nada que anotar
   people: Person[];
   profile: string; // "" = sin cambio
@@ -137,4 +140,22 @@ export interface Observation {
   activity: string;
   state: ActivityState;
   note: string;
+}
+
+/** Un elemento de una lista con nombre ("leche" en la lista "súper"). */
+export interface ListItem {
+  id: string;
+  userId: string;
+  list: string; // nombre normalizado, en minúsculas
+  text: string;
+  createdAt: string;
+}
+
+/** Datos de la semana para el resumen del domingo (los calcula el código, no el modelo). */
+export interface WeekSummary {
+  done: string[]; // títulos de lo que terminó (los últimos)
+  doneCount: number;
+  stillOpen: number; // pendientes abiertos o empezados
+  timing: { title: string; estimate: number; actual: number }[]; // lo medido esta semana
+  observations: number; // cuántas veces se anotó qué hacía y cómo estaba
 }

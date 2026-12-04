@@ -151,6 +151,24 @@ join ancla_users u on u.id = g.user_id
 group by u.name, u.phone, dia
 order by dia desc, costo_usd desc;
 
+-- Listas con nombre ("súper", "viaje") y resumen semanal (diciembre 2026).
+create table if not exists ancla_list_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references ancla_users(id) on delete cascade,
+  list text not null,
+  text text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists ancla_list_items_user on ancla_list_items (user_id, list);
+alter table ancla_list_items enable row level security;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant select, insert, update, delete on ancla_list_items to service_role;
+  end if;
+end $$;
+alter table ancla_users add column if not exists last_weekly_date text;
+
 -- Recordatorios que se repiten y segundo aviso suave (diciembre 2026).
 alter table ancla_reminders add column if not exists repeat text not null default '';
 alter table ancla_reminders add column if not exists nudge boolean not null default false;

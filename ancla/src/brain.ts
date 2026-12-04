@@ -8,7 +8,7 @@ import { costUsd, type Usage } from "./pricing.ts";
 import { cleanQuickReplies } from "./quickReplies.ts";
 import { CONSOLIDATE_PROMPT, SYSTEM_PROMPT } from "./prompt.ts";
 import { localParts, whenPhrase } from "./time.ts";
-import { ACTIVITY_STATES, type BrainOutput, type ChatMessage, type Item, type Observation, type Reminder, type TurnInput, type User } from "./types.ts";
+import { ACTIVITY_STATES, type BrainOutput, type ChatMessage, type Item, type ListItem, type Observation, type Reminder, type TurnInput, type User } from "./types.ts";
 
 export interface BrainContext {
   user: User;
@@ -21,6 +21,7 @@ export interface BrainContext {
   observations: Observation[]; // lo observado en los últimos días
   mode?: Mode; // cuánto razonar en esta respuesta (por defecto, normal)
   timed?: Item[]; // tareas terminadas con inicio y cálculo (estimador de tiempos)
+  lists?: ListItem[]; // listas con nombre
   /** Se llama con los tokens que gastó la llamada (para medir el costo por persona). */
   onUsage?: (u: Usage) => void;
 }
@@ -88,6 +89,7 @@ export const OUTPUT_SCHEMA = {
     "new_routines",
     "reminders",
     "cancel_reminder_refs",
+    "list_changes",
     "observation",
     "people",
     "profile",
@@ -164,6 +166,21 @@ export const OUTPUT_SCHEMA = {
       },
     },
     cancel_reminder_refs: { type: "array", items: { type: "string" } },
+    list_changes: {
+      type: "array",
+      description: "Cambios en sus listas con nombre (súper, viaje, regalos…)",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["list", "add", "remove", "clear"],
+        properties: {
+          list: { type: "string", description: "Nombre corto de la lista, en minúsculas (\"súper\")" },
+          add: { type: "array", items: { type: "string" } },
+          remove: { type: "array", items: { type: "string" }, description: "Textos tal como aparecen en el contexto" },
+          clear: { type: "boolean", description: "true = vaciar la lista completa" },
+        },
+      },
+    },
     observation: {
       type: "object",
       additionalProperties: false,
@@ -207,6 +224,16 @@ export const OUTPUT_SCHEMA = {
   },
 } as const;
 
+/** Nombre de lista normalizado: minúsculas, sin espacios de más, sin "lista de(l)". */
+export function listName(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/^\s*(la\s+)?lista\s+(de(l)?\s+)?/, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 40);
+}
+
 const EVENT_TEXT: Record<"morning" | "evening" | "checkin", string> = {
   morning: "EVENTO morning: es la hora del buenos días. Escríbele primero tú.",
   evening: "EVENTO evening: es la hora del cierre del día. Escríbele primero tú.",
@@ -214,6 +241,19 @@ const EVENT_TEXT: Record<"morning" | "evening" | "checkin", string> = {
 };
 
 function eventText(input: Extract<TurnInput, { type: "event" }>, ctx: BrainContext): string {
+  if (input.name === "weekly") {
+    const w = input.week;
+    return [
+      "EVENTO weekly: es el resumen de su semana. Escríbele primero tú.",
+      `Terminó ${w.doneCount} cosas en los últimos 7 días${w.done.length ? `: ${w.done.map((t) => `"${t}"`).join(", ")}` : ""}.`,
+      `Le quedan ${w.stillOpen} pendientes abiertos.`,
+      w.timing.length
+        ? `Tiempos medidos esta semana: ${w.timing.map((t) => `"${t.title}" calculó ${t.estimate} min y le tomó ${t.actual}`).join("; ")}.`
+        : "Esta semana no se midieron tiempos.",
+      `Anotaste ${w.observations} observaciones sobre qué hacía y cómo estaba.`,
+      "Usa también lo que sabes de sus rutinas y su perfil (en <contexto>).",
+    ].join("\n");
+  }
   if (input.name === "companion_end") {
     const s = input.session;
     const from = localParts(new Date(s.startedAt), ctx.user.timezone).time;
@@ -263,6 +303,15 @@ export function buildContext(ctx: BrainContext): string {
       "Gente de su vida:",
       ...user.people.map((p) => `- ${p.name}${p.relation ? ` (${p.relation})` : ""}${p.note ? `: ${p.note}` : ""}`),
     );
+  }
+  if (ctx.lists?.length) {
+    const byList = new Map<string, string[]>();
+    for (const li of ctx.lists) byList.set(li.list, [...(byList.get(li.list) ?? []), li.text]);
+    lines.push("Sus listas:");
+    for (const [name, texts] of byList) {
+      const shown = texts.slice(0, 40);
+      lines.push(`- ${name} (${texts.length}): ${shown.join("; ")}${texts.length > shown.length ? "; …" : ""}`);
+    }
   }
   if (ctx.reminders.length) {
     lines.push("Recordatorios pendientes:");
@@ -428,6 +477,15 @@ export function normalizeOutput(raw: unknown): BrainOutput {
         repeat: normalizeRepeat(r.repeat),
       })),
     cancel_reminder_refs: strArr(o.cancel_reminder_refs),
+    list_changes: (Array.isArray(o.list_changes) ? o.list_changes : [])
+      .filter((c: any) => c && typeof c.list === "string" && listName(c.list))
+      .slice(0, 5)
+      .map((c: any) => ({
+        list: listName(c.list),
+        add: strArr(c.add).map((x) => x.trim().slice(0, 120)).filter(Boolean).slice(0, 30),
+        remove: strArr(c.remove).map((x) => x.trim()).filter(Boolean).slice(0, 30),
+        clear: c.clear === true,
+      })),
     observation: {
       activity: str(ob.activity).slice(0, 200),
       state: (ACTIVITY_STATES as readonly string[]).includes(ob.state) ? ob.state : "unknown",

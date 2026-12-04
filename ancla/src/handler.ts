@@ -6,7 +6,7 @@ import type { Store } from "./store/index.ts";
 import { costUsd, type Usage, type UsageRecord } from "./pricing.ts";
 import { nextOccurrence } from "./recurrence.ts";
 import { isValidTime, isValidTimeZone, localMidnightIso, localToIso } from "./time.ts";
-import type { BrainOutput, Item, Reminder, TurnInput, User } from "./types.ts";
+import type { BrainOutput, Item, ListItem, Reminder, TurnInput, User } from "./types.ts";
 
 const HISTORY_LIMIT = 40;
 const MAX_NOTES = 40;
@@ -77,13 +77,14 @@ export async function runTurn(
 
   const since = new Date(now.getTime() - OBSERVATION_DAYS_IN_CONTEXT * DAY_MS).toISOString();
   const timingSince = new Date(now.getTime() - TIMING_DAYS * DAY_MS).toISOString();
-  const [items, history, doneToday, allReminders, observations, timed] = await Promise.all([
+  const [items, history, doneToday, allReminders, observations, timed, lists] = await Promise.all([
     store.listActiveItems(user.id),
     store.recentMessages(user.id, HISTORY_LIMIT),
     store.countDoneSince(user.id, localMidnightIso(now, user.timezone)),
     store.listPendingReminders(user.id),
     store.listObservationsSince(user.id, since, 40),
     store.listTimedItemsSince(user.id, timingSince, TIMING_LIMIT),
+    store.listListItems(user.id).catch(() => []),
   ]);
 
   // Si escribe, ya está presente: los segundos avisos pendientes sobran.
@@ -96,16 +97,41 @@ export async function runTurn(
 
   const kind = input.type === "message" ? "message" : "event";
   const out = await deps.brain.think({
-    user, items, history, input, now, doneToday, reminders, observations, mode, timed,
+    user, items, history, input, now, doneToday, reminders, observations, mode, timed, lists,
     onUsage: (u) => recordUsage(store, user.id, kind, u),
   });
   await applyOutput(store, user, items, reminders, out, now, input);
+  await applyListChanges(store, user.id, lists, out.list_changes);
 
   if (input.type === "message") {
     await store.addMessage({ userId: user.id, role: "user", text: userText ?? input.text });
   }
   await store.addMessage({ userId: user.id, role: "assistant", text: out.reply });
   return { reply: out.reply, quickReplies: out.quick_replies };
+}
+
+const MAX_LIST_ITEMS = 100;
+
+/** Agrega y quita elementos de sus listas. Un fallo aquí no debe romper la respuesta. */
+async function applyListChanges(store: Store, userId: string, current: ListItem[], changes: BrainOutput["list_changes"]) {
+  if (changes.length === 0) return;
+  try {
+    const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+    for (const ch of changes) {
+      const inList = current.filter((i) => i.list === ch.list);
+      const toRemove = ch.clear ? inList : inList.filter((i) => ch.remove.some((r) => norm(r) === norm(i.text)));
+      if (toRemove.length) await store.removeListItems(toRemove.map((i) => i.id));
+      const left = inList.filter((i) => !toRemove.includes(i));
+      const fresh: string[] = [];
+      for (const t of ch.add) {
+        if (!left.some((i) => norm(i.text) === norm(t)) && !fresh.some((f) => norm(f) === norm(t))) fresh.push(t);
+      }
+      const room = Math.max(0, MAX_LIST_ITEMS - left.length);
+      if (fresh.length && room) await store.addListItems(userId, ch.list, fresh.slice(0, room));
+    }
+  } catch (err) {
+    console.warn(`listas no actualizadas: ${(err as Error).message}`);
+  }
 }
 
 export async function applyOutput(

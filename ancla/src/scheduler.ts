@@ -1,3 +1,4 @@
+import { config } from "./config.ts";
 import { localParts, toMinutes } from "./time.ts";
 import type { Reminder, User } from "./types.ts";
 
@@ -7,7 +8,7 @@ const GRACE_MINUTES = 90;
 /** Un recordatorio que lleva más de esto vencido ya no se manda como aviso (sale como "VENCIDO" en el contexto). */
 const REMINDER_STALE_HOURS = 6;
 
-export type DueEvent = "reminder" | "morning" | "evening" | "checkin" | "companion_end";
+export type DueEvent = "reminder" | "morning" | "evening" | "checkin" | "companion_end" | "weekly";
 
 /** Recordatorios que ya les toca salir (vencidos hace menos de REMINDER_STALE_HOURS). */
 export function dueReminders(pending: Reminder[], now: Date): Reminder[] {
@@ -41,6 +42,12 @@ export function dueEvent(user: User, now: Date, pending: Reminder[] = []): DueEv
   if (checkinDue) return "checkin";
   if (user.lastMorningDate !== local.date && inWindow(user.morningTime)) return "morning";
   if (user.lastEveningDate !== local.date && inWindow(user.eveningTime)) return "evening";
+  // Resumen semanal (por defecto, domingo 17:00). Si la base no tiene la columna (undefined), no se manda:
+  // sin poder marcarlo como enviado, saldría en cada revisión.
+  const isWeeklyDay = new Date(`${local.date}T12:00:00Z`).getUTCDay() === config.weeklyDay;
+  if (user.lastWeeklyDate !== undefined && user.lastWeeklyDate !== local.date && isWeeklyDay && inWindow(config.weeklyTime)) {
+    return "weekly";
+  }
   return null;
 }
 

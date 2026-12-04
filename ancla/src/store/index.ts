@@ -1,4 +1,4 @@
-import type { ChatMessage, Item, Observation, Reminder, User } from "../types.ts";
+import type { ChatMessage, Item, ListItem, Observation, Reminder, User } from "../types.ts";
 import type { InboundMessage } from "../whatsapp.ts";
 import type { UsageRecord } from "../pricing.ts";
 
@@ -32,6 +32,13 @@ export interface Store {
   addItems(items: NewItem[]): Promise<Item[]>;
   updateItem(id: string, patch: Partial<Pick<Item, "status" | "startedAt" | "doneAt" | "estimateMinutes">>): Promise<void>;
   countDoneSince(userId: string, sinceIso: string): Promise<number>;
+  /** Lo terminado desde esa fecha (para el resumen semanal), del más reciente al más viejo. */
+  listDoneItemsSince(userId: string, sinceIso: string, limit: number): Promise<Item[]>;
+
+  /** Listas con nombre. Si la base no tiene la tabla, listListItems devuelve [] y lo demás no hace nada. */
+  listListItems(userId: string): Promise<ListItem[]>;
+  addListItems(userId: string, list: string, texts: string[]): Promise<void>;
+  removeListItems(ids: string[]): Promise<void>;
   /** Tareas terminadas desde esa fecha que tienen inicio y cálculo de minutos (para el estimador de tiempos). */
   listTimedItemsSince(userId: string, sinceIso: string, limit: number): Promise<Item[]>;
 

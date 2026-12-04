@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { ChatMessage, Item, Observation, Reminder, User } from "../types.ts";
+import type { ChatMessage, Item, ListItem, Observation, Reminder, User } from "../types.ts";
 import type { InboundMessage } from "../whatsapp.ts";
 import type { UsageRecord } from "../pricing.ts";
 import type { NewItem, NewReminder, PendingInbound, Store } from "./index.ts";
@@ -26,6 +26,7 @@ const userFromRow = (r: Row): User => ({
   lastInboundAt: r.last_inbound_at,
   lastMorningDate: r.last_morning_date,
   lastEveningDate: r.last_evening_date,
+  lastWeeklyDate: r.last_weekly_date,
   checkinAt: r.checkin_at,
   companion: r.companion ?? null,
   createdAt: r.created_at,
@@ -48,6 +49,7 @@ const userToRow = (u: Partial<User>): Row => {
     lastInboundAt: "last_inbound_at",
     lastMorningDate: "last_morning_date",
     lastEveningDate: "last_evening_date",
+    lastWeeklyDate: "last_weekly_date",
     checkinAt: "checkin_at",
     companion: "companion",
   };
@@ -82,6 +84,9 @@ const reminderFromRow = (r: Row): Reminder => ({
   nudge: r.nudge ?? false,
 });
 
+/** 42P01 / PGRST205: la tabla no existe (falta correr el SQL). */
+const isMissingTable = (e: { code?: string }) => e.code === "42P01" || e.code === "PGRST205";
+
 function check<T>(res: { data: T; error: { message: string } | null }): T {
   if (res.error) throw new Error(`Supabase: ${res.error.message}`);
   return res.data;
@@ -111,20 +116,22 @@ export class SupabaseStore implements Store {
   }
 
   async updateUser(id: string, patch: Partial<User>) {
-    let row = userToRow(patch);
-    if (this.noCompanionColumn) delete row.companion;
+    const row = userToRow(patch);
+    for (const col of this.missingUserColumns) delete row[col];
     let res = await this.db.from("ancla_users").update(row).eq("id", id).select().single();
-    // Si la base aún no tiene la columna de la sesión "acompáñame" (falta correr el SQL), se guarda el resto.
-    if (res.error && "companion" in row && (res.error.code === "PGRST204" || res.error.code === "42703")) {
-      this.noCompanionColumn = true;
-      console.warn("AVISO: falta la columna ancla_users.companion (corre supabase/schema.sql); el modo acompáñame no se guarda");
-      delete row.companion;
+    // Si la base aún no tiene una columna nueva (falta correr el SQL), se avisa una vez y se guarda el resto.
+    for (let i = 0; i < 4 && res.error && (res.error.code === "PGRST204" || res.error.code === "42703"); i++) {
+      const col = /'([a-z_]+)' column|column "?([a-z_]+)"?/i.exec(res.error.message)?.slice(1).find(Boolean);
+      if (!col || !(col in row)) break;
+      this.missingUserColumns.add(col);
+      console.warn(`AVISO: falta la columna ancla_users.${col} (corre supabase/schema.sql); esa función no se guarda`);
+      delete row[col];
       res = await this.db.from("ancla_users").update(row).eq("id", id).select().single();
     }
     return userFromRow(check(res));
   }
 
-  private noCompanionColumn = false;
+  private missingUserColumns = new Set<string>();
 
   async listUsers() {
     return (check(await this.db.from("ancla_users").select("*")) ?? []).map(userFromRow);
@@ -185,6 +192,54 @@ export class SupabaseStore implements Store {
         .limit(limit),
     );
     return (rows ?? []).reverse().map(itemFromRow);
+  }
+
+  async listDoneItemsSince(userId: string, sinceIso: string, limit: number) {
+    const rows = check(
+      await this.db
+        .from("ancla_items")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("status", "done")
+        .gte("done_at", sinceIso)
+        .order("done_at", { ascending: false })
+        .limit(limit),
+    );
+    return (rows ?? []).map(itemFromRow);
+  }
+
+  // true si la base no tiene aún la tabla de listas (falta correr el SQL): las listas no se guardan.
+  private listTableMissing = false;
+
+  private listMissing(error: { code?: string; message: string }): boolean {
+    if (!isMissingTable(error)) return false;
+    if (!this.listTableMissing) console.warn("AVISO: falta la tabla ancla_list_items (corre supabase/schema.sql); las listas no se guardan");
+    this.listTableMissing = true;
+    return true;
+  }
+
+  async listListItems(userId: string) {
+    if (this.listTableMissing) return [];
+    const res = await this.db.from("ancla_list_items").select("*").eq("user_id", userId).order("created_at").limit(300);
+    if (res.error) {
+      if (this.listMissing(res.error)) return [];
+      throw new Error(`Supabase: ${res.error.message}`);
+    }
+    return (res.data ?? []).map(
+      (r: Row): ListItem => ({ id: r.id, userId: r.user_id, list: r.list, text: r.text, createdAt: r.created_at }),
+    );
+  }
+
+  async addListItems(userId: string, list: string, texts: string[]) {
+    if (this.listTableMissing || texts.length === 0) return;
+    const res = await this.db.from("ancla_list_items").insert(texts.map((text) => ({ user_id: userId, list, text })));
+    if (res.error && !this.listMissing(res.error)) throw new Error(`Supabase: ${res.error.message}`);
+  }
+
+  async removeListItems(ids: string[]) {
+    if (this.listTableMissing || ids.length === 0) return;
+    const res = await this.db.from("ancla_list_items").delete().in("id", ids);
+    if (res.error && !this.listMissing(res.error)) throw new Error(`Supabase: ${res.error.message}`);
   }
 
   async countDoneSince(userId: string, sinceIso: string) {
@@ -287,13 +342,17 @@ export class SupabaseStore implements Store {
         );
       }
     }
+    if (!this.listTableMissing) {
+      const res = await this.db.from("ancla_list_items").delete().eq("user_id", userId);
+      if (res.error && !isMissingTable(res.error)) throw new Error(`Supabase: ${res.error.message}`);
+    }
     for (const table of ["ancla_items", "ancla_messages", "ancla_reminders", "ancla_observations"]) {
       check(await this.db.from(table).delete().eq("user_id", userId));
     }
     check(
       await this.db
         .from("ancla_users")
-        .update({ notes: [], voice: "", routines: [], profile: "", people: [], energy: "unknown", focus_item_id: null, checkin_at: null, ...(this.noCompanionColumn ? {} : { companion: null }) })
+        .update({ notes: [], voice: "", routines: [], profile: "", people: [], energy: "unknown", focus_item_id: null, checkin_at: null, ...(this.missingUserColumns.has("companion") ? {} : { companion: null }) })
         .eq("id", userId),
     );
   }

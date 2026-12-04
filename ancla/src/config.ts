@@ -73,4 +73,7 @@ export const config = {
   defaultTimezone: env("DEFAULT_TIMEZONE", "America/Mexico_City"),
   defaultMorningTime: env("DEFAULT_MORNING_TIME", "08:30"),
   defaultEveningTime: env("DEFAULT_EVENING_TIME", "21:00"),
+  // Resumen semanal: día (0 = domingo) y hora local.
+  weeklyDay: Number(env("WEEKLY_DAY", "0")),
+  weeklyTime: env("WEEKLY_TIME", "17:00"),
 };

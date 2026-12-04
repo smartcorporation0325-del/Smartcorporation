@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ChatMessage, Item, Observation, Reminder, User } from "../types.ts";
+import type { ChatMessage, Item, ListItem, Observation, Reminder, User } from "../types.ts";
 import type { InboundMessage } from "../whatsapp.ts";
 import type { UsageRecord } from "../pricing.ts";
 import type { NewItem, NewReminder, PendingInbound, Store } from "./index.ts";
@@ -14,6 +14,7 @@ export class MemoryStore implements Store {
   usage: (UsageRecord & { at: string })[] = [];
   reminders = new Map<string, Reminder>();
   observations: Observation[] = [];
+  listItems: ListItem[] = [];
 
   async getUserByPhone(phone: string) {
     for (const u of this.users.values()) if (u.phone === phone) return { ...u };
@@ -36,6 +37,7 @@ export class MemoryStore implements Store {
       lastInboundAt: null,
       lastMorningDate: null,
       lastEveningDate: null,
+      lastWeeklyDate: null,
       checkinAt: null,
       companion: null,
       createdAt: new Date().toISOString(),
@@ -83,6 +85,26 @@ export class MemoryStore implements Store {
       .sort((a, b) => a.doneAt!.localeCompare(b.doneAt!))
       .slice(-limit)
       .map((i) => ({ ...i }));
+  }
+
+  async listDoneItemsSince(userId: string, sinceIso: string, limit: number) {
+    return [...this.items.values()]
+      .filter((i) => i.userId === userId && i.status === "done" && i.doneAt !== null && i.doneAt >= sinceIso)
+      .sort((a, b) => b.doneAt!.localeCompare(a.doneAt!))
+      .slice(0, limit)
+      .map((i) => ({ ...i }));
+  }
+
+  async listListItems(userId: string) {
+    return this.listItems.filter((i) => i.userId === userId).map((i) => ({ ...i }));
+  }
+
+  async addListItems(userId: string, list: string, texts: string[]) {
+    for (const text of texts) this.listItems.push({ id: randomUUID(), userId, list, text, createdAt: new Date().toISOString() });
+  }
+
+  async removeListItems(ids: string[]) {
+    this.listItems = this.listItems.filter((i) => !ids.includes(i.id));
   }
 
   async countDoneSince(userId: string, sinceIso: string) {
@@ -143,6 +165,7 @@ export class MemoryStore implements Store {
     for (const [id, r] of this.reminders) if (r.userId === userId) this.reminders.delete(id);
     this.messages = this.messages.filter((m) => m.userId !== userId);
     this.observations = this.observations.filter((o) => o.userId !== userId);
+    this.listItems = this.listItems.filter((i) => i.userId !== userId);
     const u = this.users.get(userId);
     for (const [id, p] of this.pendingInbound) if (p.msg.from === u?.phone) this.pendingInbound.delete(id);
     if (u) {
