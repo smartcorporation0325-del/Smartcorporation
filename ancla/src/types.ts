@@ -25,6 +25,8 @@ export interface User {
   lastWeeklyDate?: string | null; // "YYYY-MM-DD" local del último resumen semanal (undefined = la base no tiene la columna)
   checkinAt: string | null; // ISO; próximo check-in programado ("¿empezaste?")
   companion?: Companion | null; // sesión "acompáñame" en curso
+  pausedUntil?: string | null; // ISO; "no me escribas hoy": hasta aquí Ancla no escribe por su cuenta
+  quietHours?: string; // "22:00-07:00": horas de silencio de todos los días; "" = sin horas de silencio
   createdAt: string;
 }
 
@@ -106,7 +108,10 @@ export interface BrainOutput {
     morning_time: string;
     evening_time: string;
     proactive: "no_change" | "on" | "off";
+    pause_until: string; // hora local YYYY-MM-DDTHH:MM, "off" para quitar la pausa, "" sin cambio
+    quiet_hours: string; // "22:00-07:00", "off" para quitarlas, "" sin cambio
   };
+  forget_refs: string[]; // lo que ella corrigió o pidió olvidar: n2 (nota), u1 (rutina), p3 (persona)
 }
 
 export interface Person {

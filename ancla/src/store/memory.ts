@@ -40,6 +40,8 @@ export class MemoryStore implements Store {
       lastWeeklyDate: null,
       checkinAt: null,
       companion: null,
+      pausedUntil: null,
+      quietHours: "",
       createdAt: new Date().toISOString(),
     };
     this.users.set(user.id, user);

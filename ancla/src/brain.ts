@@ -98,6 +98,7 @@ export const OUTPUT_SCHEMA = {
     "profile",
     "quick_replies",
     "settings",
+    "forget_refs",
   ],
   properties: {
     reply: { type: "string", description: "Mensaje de WhatsApp para la persona" },
@@ -200,15 +201,18 @@ export const OUTPUT_SCHEMA = {
     settings: {
       type: "object",
       additionalProperties: false,
-      required: ["name", "timezone", "morning_time", "evening_time", "proactive"],
+      required: ["name", "timezone", "morning_time", "evening_time", "proactive", "pause_until", "quiet_hours"],
       properties: {
         name: { type: "string" },
         timezone: { type: "string" },
         morning_time: { type: "string" },
         evening_time: { type: "string" },
         proactive: { type: "string", enum: ["no_change", "on", "off"] },
+        pause_until: { type: "string", description: 'Hora local YYYY-MM-DDTHH:MM hasta la que no le escribes; "off" quita la pausa' },
+        quiet_hours: { type: "string", description: '"22:00-07:00"; "off" las quita' },
       },
     },
+    forget_refs: { type: "array", items: { type: "string" }, description: "n2, u1, p3: lo que corrigió o pidió olvidar" },
   },
 } as const;
 
@@ -302,15 +306,20 @@ export function buildContext(ctx: BrainContext): string {
     `Pista por su número de teléfono: ${c ? `${c.country} → ${c.dialect}` : "no se sabe"} (si ella dice de dónde es o escribe con otros modismos, eso manda)`,
     `Cómo hablarle (lo que ya aprendiste): ${user.voice || "(todavía nada: empieza cercana, como amiga, y copia su forma de escribir)"}`,
   );
-  if (user.routines.length) lines.push("Sus rutinas:", ...user.routines.map((r) => `- ${r}`));
-  if (user.notes.length) lines.push("Lo que sabes de la persona:", ...user.notes.map((n) => `- ${n}`));
+  if (user.routines.length) lines.push("Sus rutinas:", ...user.routines.map((r, i) => `u${i + 1} ${r}`));
+  if (user.notes.length) lines.push("Lo que sabes de la persona:", ...user.notes.map((n, i) => `n${i + 1} ${n}`));
   lines.push(`Quién es ella (lo que has aprendido): ${user.profile || "(todavía poco; ve conociéndola)"}`);
   if (user.people.length) {
     lines.push(
       "Gente de su vida:",
-      ...user.people.map((p) => `- ${p.name}${p.relation ? ` (${p.relation})` : ""}${p.note ? `: ${p.note}` : ""}`),
+      ...user.people.map((p, i) => `p${i + 1} ${p.name}${p.relation ? ` (${p.relation})` : ""}${p.note ? `: ${p.note}` : ""}`),
     );
   }
+  if (user.pausedUntil && Date.parse(user.pausedUntil) > now.getTime()) {
+    const until = localParts(new Date(user.pausedUntil), user.timezone);
+    lines.push(`PAUSA: pidió que no le escribas por tu cuenta hasta ${until.date === local.date ? "hoy" : until.date} a las ${until.time} (solo salen los recordatorios que ella pidió).`);
+  }
+  if (user.quietHours) lines.push(`Horas de silencio: ${user.quietHours} (en ese rango no le escribes por tu cuenta).`);
   if (ctx.lists?.length) {
     const byList = new Map<string, string[]>();
     for (const li of ctx.lists) byList.set(li.list, [...(byList.get(li.list) ?? []), li.text]);
@@ -517,7 +526,10 @@ export function normalizeOutput(raw: unknown): BrainOutput {
       morning_time: str(s.morning_time),
       evening_time: str(s.evening_time),
       proactive: s.proactive === "on" || s.proactive === "off" ? s.proactive : "no_change",
+      pause_until: str(s.pause_until),
+      quiet_hours: str(s.quiet_hours).replace(/\s+/g, ""),
     },
+    forget_refs: strArr(o.forget_refs).map((r) => r.trim().toLowerCase()).filter((r) => /^[nup]\d+$/.test(r)),
   };
 }
 

@@ -269,15 +269,22 @@ export async function applyOutput(
     if (next < Date.parse(session.endsAt) - 2 * 60_000) patch.checkinAt = new Date(next).toISOString();
   }
 
-  if (out.new_notes.length) {
-    const merged = [...user.notes, ...out.new_notes.filter((n) => !user.notes.includes(n))];
+  // Corregir su memoria: lo que dijo que no es así (o pidió olvidar) se quita antes de agregar lo nuevo.
+  const forget = new Set(out.forget_refs);
+  const keep = <T,>(arr: T[], prefix: string) => arr.filter((_, i) => !forget.has(`${prefix}${i + 1}`));
+  const baseNotes = keep(user.notes, "n");
+  const baseRoutines = keep(user.routines, "u");
+  const basePeople = keep(user.people, "p");
+
+  if (out.new_notes.length || baseNotes.length !== user.notes.length) {
+    const merged = [...baseNotes, ...out.new_notes.filter((n) => !baseNotes.includes(n))];
     patch.notes = merged.slice(-MAX_NOTES);
   }
 
   if (out.voice) patch.voice = out.voice;
   if (out.profile) patch.profile = out.profile;
-  if (out.people.length) {
-    const people = [...user.people];
+  if (out.people.length || basePeople.length !== user.people.length) {
+    const people = [...basePeople];
     for (const p of out.people) {
       const i = people.findIndex((x) => x.name.toLowerCase() === p.name.toLowerCase());
       if (i >= 0) people[i] = { name: people[i].name, relation: p.relation || people[i].relation, note: p.note || people[i].note };
@@ -285,8 +292,8 @@ export async function applyOutput(
     }
     patch.people = people.slice(-MAX_PEOPLE);
   }
-  if (out.new_routines.length) {
-    const merged = [...user.routines, ...out.new_routines.filter((r) => !user.routines.includes(r))];
+  if (out.new_routines.length || baseRoutines.length !== user.routines.length) {
+    const merged = [...baseRoutines, ...out.new_routines.filter((r) => !baseRoutines.includes(r))];
     patch.routines = merged.slice(-MAX_ROUTINES);
   }
 
@@ -296,6 +303,18 @@ export async function applyOutput(
   if (isValidTime(s.morning_time)) patch.morningTime = s.morning_time;
   if (isValidTime(s.evening_time)) patch.eveningTime = s.evening_time;
   if (s.proactive !== "no_change") patch.proactive = s.proactive === "on";
+  // "No me escribas hoy" / "hasta las 3": pausa hasta una hora local (máximo 14 días).
+  if (s.pause_until === "off") patch.pausedUntil = null;
+  else if (s.pause_until) {
+    const iso = localToIso(s.pause_until, user.timezone);
+    if (iso && Date.parse(iso) > now.getTime() && Date.parse(iso) - now.getTime() <= 14 * DAY_MS) patch.pausedUntil = iso;
+  }
+  // Horas de silencio de todos los días, "22:00-07:00".
+  if (s.quiet_hours === "off") patch.quietHours = "";
+  else if (/^\d{2}:\d{2}-\d{2}:\d{2}$/.test(s.quiet_hours)) {
+    const [a, b] = s.quiet_hours.split("-");
+    if (isValidTime(a) && isValidTime(b) && a !== b) patch.quietHours = s.quiet_hours;
+  }
 
   if (Object.keys(patch).length) await store.updateUser(user.id, patch);
 }

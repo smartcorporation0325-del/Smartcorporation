@@ -47,6 +47,15 @@ Inspirado en el "Instantáneo" y el "Pensar" de Muse. El modo se elige solo, con
 
 Por defecto **los tres modos usan el mismo modelo**, así que Ancla suena igual que antes. Para probar un modelo más rápido en el modo rápido, en Render agrega `ANTHROPIC_FAST_MODEL` (por ejemplo `claude-sonnet-5-5`) y compara. Cada respuesta deja una línea en los registros, solo con cifras (sin contenido ni teléfonos), por ejemplo `turno: modo=fast modelo=… esfuerzo=low 2310ms entrada=… salida=… cache=…`. Para volver atrás, borra la variable. Otras variables: `ANTHROPIC_DEEP_MODEL` y `ANTHROPIC_DEEP_EFFORT` (por defecto `high`). Haiku no tiene respaldo del lado del servidor y es el que más puede cambiar el tono: compara con cuidado antes de dejarlo.
 
+## Pausa, horas de silencio y corregir su memoria
+**"No me escribas hoy"** (o "hasta las 3", "estoy en una reunión hasta las 5"): Ancla no escribe por su cuenta hasta esa hora (máximo 14 días). Solo salen los recordatorios que pediste, sin segundo aviso; si quieres, también los pausa. "Ya puedes escribirme" quita la pausa.
+
+**Horas de silencio** ("nada después de las 10 ni antes de las 7:30"): todos los días, en ese rango, Ancla no escribe por su cuenta.
+
+**Corregir su memoria:** "no tengo hermanos", "ya no trabajo ahí", "olvida lo de mi ex": Ancla quita esa nota, rutina o persona y, si le das el dato correcto, lo guarda. "¿Qué sabes de mí?" te lo cuenta y te ofrece corregir. Para borrar todo sigue estando `/olvidar todo`.
+
+Necesita las columnas `paused_until` y `quiet_hours` de `ancla_users` (ver `supabase/schema.sql`).
+
 ## Listas y resumen semanal
 **Listas con nombre:** "agrega leche y pan a la del súper", "para el viaje necesito el cargador", "ya compré la leche", "¿qué tengo en la lista del súper?". Se guardan en la tabla `ancla_list_items` y `/olvidar todo` las borra.
 

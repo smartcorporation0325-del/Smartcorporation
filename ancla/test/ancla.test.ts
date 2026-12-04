@@ -103,7 +103,7 @@ test("ajustes válidos se aplican y los inválidos se ignoran", async () => {
   const { deps, brain, store } = setup();
   const user = await getOrCreateUser(store, "521555");
   brain.next = {
-    settings: { name: "Ani", timezone: "Marte/Olympus", morning_time: "07:15", evening_time: "25:00", proactive: "off" },
+    settings: { name: "Ani", timezone: "Marte/Olympus", morning_time: "07:15", evening_time: "25:00", proactive: "off", pause_until: "", quiet_hours: "" },
     new_notes: ["Trabaja de 9 a 6"],
     energy: "low",
   };

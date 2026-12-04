@@ -4,7 +4,7 @@ import { consolidate, findOrCreateUser, runTurn, type Deps, type TurnResult } fr
 import { chooseMode } from "./modes.ts";
 import { MAX_VOICE_CHARS, speechText, synthesize, ttsConfigured, voiceInstructions } from "./tts.ts";
 import { helpText, matchCommand, privacyText, welcomeText, WELCOME_BUTTONS } from "./onboarding.ts";
-import { dueEvent, dueReminders, withinServiceWindow, type DueEvent } from "./scheduler.ts";
+import { dueEvent, remindersToSend, withinServiceWindow, type DueEvent } from "./scheduler.ts";
 import { localParts } from "./time.ts";
 import { voiceCostUsd } from "./pricing.ts";
 import { nextOccurrence } from "./recurrence.ts";
@@ -297,7 +297,7 @@ export async function runTick(deps: AppDeps, now = deps.now?.() ?? new Date()): 
     const pending = await deps.store.listPendingReminders(user.id);
     const ev = dueEvent(user, now, pending);
     if (!ev) continue;
-    const reminders = ev === "reminder" ? dueReminders(pending, now) : [];
+    const reminders = ev === "reminder" ? remindersToSend(user, pending, now) : [];
     try {
       await serialize(user.phone, () => sendProactive(deps, user, ev, now, reminders));
       sent++;

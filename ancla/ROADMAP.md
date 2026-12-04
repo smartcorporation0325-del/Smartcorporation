@@ -39,9 +39,9 @@ Usarla unos 7 días y anotar qué sirve y qué molesta. Es lo que más mejora el
 - [x] Resumen semanal del domingo (lo que hizo, lo que aprendió de ella, propuesta para el lunes)
 - [ ] Conectar Google Calendar (hoy solo sabe lo que le dices)
 - [x] Respuestas en nota de voz con OpenAI (activas). ElevenLabs quedó conectado en el código, pero sus voces de biblioteca exigen plan pagado. Falta elegir una voz que no suene a IA (`TTS_VOICE`, `TTS_INSTRUCTIONS`; se pueden probar gratis en openai.fm)
-- [ ] Corregir su memoria ("eso no es así")
+- [x] Corregir su memoria ("eso no es así", "olvida lo de…")
 - [ ] Listas compartidas y recordatorios a otras personas (cuando haya número propio)
-- [ ] Horas de silencio y pausa ("no me escribas hoy")
+- [x] Horas de silencio y pausa ("no me escribas hoy")
 
 ## Etapa 3: prepararla para otras personas
 Aquí hay decisiones que son de la dueña del producto, no solo técnicas.

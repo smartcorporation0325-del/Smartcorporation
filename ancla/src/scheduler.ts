@@ -10,6 +10,23 @@ const REMINDER_STALE_HOURS = 6;
 
 export type DueEvent = "reminder" | "morning" | "evening" | "checkin" | "companion_end" | "weekly";
 
+/** ¿Pidió que no le escriba ("no me escribas hoy") o está en sus horas de silencio? */
+export function isSilenced(user: User, now: Date): boolean {
+  if (user.pausedUntil && Date.parse(user.pausedUntil) > now.getTime()) return true;
+  const m = /^(\d{2}:\d{2})-(\d{2}:\d{2})$/.exec(user.quietHours ?? "");
+  if (!m) return false;
+  const t = localParts(now, user.timezone).minutes;
+  const from = toMinutes(m[1]);
+  const to = toMinutes(m[2]);
+  return from < to ? t >= from && t < to : t >= from || t < to; // "22:00-07:00" cruza la medianoche
+}
+
+/** Recordatorios que salen ahora: en pausa o en silencio salen los que ella pidió, pero no los segundos avisos. */
+export function remindersToSend(user: User, pending: Reminder[], now: Date): Reminder[] {
+  const due = dueReminders(pending, now);
+  return isSilenced(user, now) ? due.filter((r) => !r.nudge) : due;
+}
+
 /** Recordatorios que ya les toca salir (vencidos hace menos de REMINDER_STALE_HOURS). */
 export function dueReminders(pending: Reminder[], now: Date): Reminder[] {
   return pending.filter((r) => {
@@ -24,7 +41,9 @@ export function dueReminders(pending: Reminder[], now: Date): Reminder[] {
  */
 export function dueEvent(user: User, now: Date, pending: Reminder[] = []): DueEvent | null {
   // Los recordatorios los pidió ella, así que salen aunque haya apagado los mensajes proactivos.
-  if (dueReminders(pending, now).length) return "reminder";
+  if (remindersToSend(user, pending, now).length) return "reminder";
+  // "No me escribas hoy" y horas de silencio: nada más por iniciativa propia.
+  if (isSilenced(user, now)) return null;
   // La sesión "acompáñame" también la pidió ella: sus check-ins y su cierre salen siempre.
   const checkinDue = Boolean(user.checkinAt && new Date(user.checkinAt).getTime() <= now.getTime());
   if (user.companion) {

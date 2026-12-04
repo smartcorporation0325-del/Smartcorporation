@@ -151,6 +151,10 @@ join ancla_users u on u.id = g.user_id
 group by u.name, u.phone, dia
 order by dia desc, costo_usd desc;
 
+-- "No me escribas hoy" y horas de silencio (diciembre 2026).
+alter table ancla_users add column if not exists paused_until timestamptz;
+alter table ancla_users add column if not exists quiet_hours text not null default '';
+
 -- Listas con nombre ("súper", "viaje") y resumen semanal (diciembre 2026).
 create table if not exists ancla_list_items (
   id uuid primary key default gen_random_uuid(),

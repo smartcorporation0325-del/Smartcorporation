@@ -29,6 +29,8 @@ const userFromRow = (r: Row): User => ({
   lastWeeklyDate: r.last_weekly_date,
   checkinAt: r.checkin_at,
   companion: r.companion ?? null,
+  pausedUntil: r.paused_until ?? null,
+  quietHours: r.quiet_hours ?? "",
   createdAt: r.created_at,
 });
 
@@ -52,6 +54,8 @@ const userToRow = (u: Partial<User>): Row => {
     lastWeeklyDate: "last_weekly_date",
     checkinAt: "checkin_at",
     companion: "companion",
+    pausedUntil: "paused_until",
+    quietHours: "quiet_hours",
   };
   const row: Row = {};
   for (const [k, v] of Object.entries(u)) if (map[k]) row[map[k]] = v;
