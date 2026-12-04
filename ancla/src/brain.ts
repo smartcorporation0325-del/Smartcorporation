@@ -76,7 +76,7 @@ export const OUTPUT_SCHEMA = {
   required: [
     "reply",
     "new_items",
-    "estimate_updates",
+    "estimate_ops",
     "started_item_refs",
     "completed_item_refs",
     "dropped_item_refs",
@@ -89,7 +89,7 @@ export const OUTPUT_SCHEMA = {
     "new_routines",
     "reminders",
     "cancel_reminder_refs",
-    "list_changes",
+    "list_ops",
     "observation",
     "people",
     "profile",
@@ -113,15 +113,10 @@ export const OUTPUT_SCHEMA = {
         },
       },
     },
-    estimate_updates: {
+    estimate_ops: {
       type: "array",
-      description: "Su cálculo de minutos para un pendiente que ya existe (t1, t2...), si lo dijo en este mensaje",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["ref", "minutes"],
-        properties: { ref: { type: "string" }, minutes: { type: "integer" } },
-      },
+      items: { type: "string" },
+      description: 'Su cálculo de minutos para un pendiente que ya existe, como "t2=15"',
     },
     started_item_refs: { type: "array", items: { type: "string" } },
     completed_item_refs: { type: "array", items: { type: "string" } },
@@ -166,20 +161,10 @@ export const OUTPUT_SCHEMA = {
       },
     },
     cancel_reminder_refs: { type: "array", items: { type: "string" } },
-    list_changes: {
+    list_ops: {
       type: "array",
-      description: "Cambios en sus listas con nombre (súper, viaje, regalos…)",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["list", "add", "remove", "clear"],
-        properties: {
-          list: { type: "string", description: "Nombre corto de la lista, en minúsculas (\"súper\")" },
-          add: { type: "array", items: { type: "string" } },
-          remove: { type: "array", items: { type: "string" }, description: "Textos tal como aparecen en el contexto" },
-          clear: { type: "boolean", description: "true = vaciar la lista completa" },
-        },
-      },
+      items: { type: "string" },
+      description: 'Cambios en sus listas: "agregar|súper|leche", "quitar|súper|leche" o "vaciar|súper"',
     },
     observation: {
       type: "object",
@@ -223,6 +208,25 @@ export const OUTPUT_SCHEMA = {
     },
   },
 } as const;
+
+/** "agregar|súper|leche", "quitar|súper|leche", "vaciar|súper" → cambios agrupados por lista. */
+export function listOpsToChanges(ops: string[]): { list: string; add: string[]; remove: string[]; clear: boolean }[] {
+  const byList = new Map<string, { list: string; add: string[]; remove: string[]; clear: boolean }>();
+  for (const op of ops) {
+    const [verbRaw, listRaw, ...rest] = op.split("|");
+    const verb = (verbRaw ?? "").trim().toLowerCase();
+    const list = listName(listRaw ?? "");
+    const text = rest.join("|").trim();
+    if (!list) continue;
+    const ch = byList.get(list) ?? { list, add: [], remove: [], clear: false };
+    if (/^(agregar|añadir|add)$/.test(verb) && text) ch.add.push(text);
+    else if (/^(quitar|borrar|remove)$/.test(verb) && text) ch.remove.push(text);
+    else if (/^(vaciar|clear)$/.test(verb)) ch.clear = true;
+    else continue;
+    byList.set(list, ch);
+  }
+  return [...byList.values()];
+}
 
 /** Nombre de lista normalizado: minúsculas, sin espacios de más, sin "lista de(l)". */
 export function listName(raw: string): string {
@@ -445,7 +449,13 @@ export function normalizeOutput(raw: unknown): BrainOutput {
         due: str(i.due),
         estimate_minutes: Math.min(int(i.estimate_minutes), 24 * 60),
       })),
-    estimate_updates: (Array.isArray(o.estimate_updates) ? o.estimate_updates : [])
+    estimate_updates: [
+      ...strArr(o.estimate_ops).map((op) => {
+        const m = /^\s*(t\d+)\s*=\s*(\d+)/i.exec(op);
+        return m ? { ref: m[1].toLowerCase(), minutes: Number(m[2]) } : null;
+      }),
+      ...(Array.isArray(o.estimate_updates) ? o.estimate_updates : []),
+    ]
       .filter((e: any) => e && typeof e.ref === "string" && int(e.minutes) > 0)
       .slice(0, 5)
       .map((e: any) => ({ ref: e.ref.trim(), minutes: Math.min(int(e.minutes), 24 * 60) })),
@@ -477,7 +487,7 @@ export function normalizeOutput(raw: unknown): BrainOutput {
         repeat: normalizeRepeat(r.repeat),
       })),
     cancel_reminder_refs: strArr(o.cancel_reminder_refs),
-    list_changes: (Array.isArray(o.list_changes) ? o.list_changes : [])
+    list_changes: [...listOpsToChanges(strArr(o.list_ops)), ...(Array.isArray(o.list_changes) ? o.list_changes : [])]
       .filter((c: any) => c && typeof c.list === "string" && listName(c.list))
       .slice(0, 5)
       .map((c: any) => ({
@@ -528,6 +538,13 @@ function rethrowCredits(err: unknown): never {
   throw err;
 }
 
+/** Saca el objeto JSON de una respuesta (por si viene entre ```json … ``` o con texto alrededor). */
+export function extractJson(text: string): string {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  return start >= 0 && end > start ? text.slice(start, end + 1) : text;
+}
+
 /** Implementación con Claude: una llamada por turno con salida estructurada (JSON Schema). */
 export class ClaudeBrain implements Brain {
   private client: Anthropic;
@@ -545,19 +562,34 @@ export class ClaudeBrain implements Brain {
     // seguridad rechaza la petición, la API la reintenta sola en el modelo de respaldo).
     const withFallback = !/haiku/i.test(plan.model);
     const started = Date.now();
-    const response = await this.client.beta.messages
-      .create({
-      model: plan.model,
-      max_tokens: plan.maxTokens,
-      ...(withFallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
-      system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
-      messages: buildMessages(ctx),
-      output_config: {
-        effort: plan.effort,
-        format: { type: "json_schema", schema: OUTPUT_SCHEMA as unknown as Record<string, unknown> },
-      },
-      })
-      .catch(rethrowCredits);
+    const request = (strict: boolean) =>
+      this.client.beta.messages
+        .create({
+          model: plan.model,
+          max_tokens: plan.maxTokens,
+          ...(withFallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+          system: [
+            { type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } },
+            // Sin formato estricto, el esquema va como instrucción (plan B si la API lo rechaza por tamaño).
+            ...(strict ? [] : [{ type: "text" as const, text: `Responde SOLO con un objeto JSON (sin texto antes ni después) que cumpla este esquema:\n${JSON.stringify(OUTPUT_SCHEMA)}` }]),
+          ],
+          messages: buildMessages(ctx),
+          output_config: {
+            effort: plan.effort,
+            ...(strict ? { format: { type: "json_schema" as const, schema: OUTPUT_SCHEMA as unknown as Record<string, unknown> } } : {}),
+          },
+        })
+        .catch(rethrowCredits);
+    let response;
+    try {
+      response = await request(!this.grammarTooLarge);
+    } catch (err) {
+      // "The compiled grammar is too large": el esquema creció demasiado. Se sigue sin formato estricto.
+      if (!(err instanceof Anthropic.BadRequestError && /grammar is too large/i.test(err.message))) throw err;
+      this.grammarTooLarge = true;
+      this.log?.("AVISO: el esquema de salida es demasiado grande para el formato estricto; se usa JSON por instrucción");
+      response = await request(false);
+    }
     // Solo cifras y nombres: nunca el contenido ni datos de la persona. Sirve para comparar modos.
     const usage = usageOf(response, plan.model);
     ctx.onUsage?.(usage);
@@ -572,11 +604,14 @@ export class ClaudeBrain implements Brain {
     }
     const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
     try {
-      return normalizeOutput(JSON.parse(text));
+      return normalizeOutput(JSON.parse(extractJson(text)));
     } catch {
       return emptyOutput(FALLBACK_REPLY);
     }
   }
+
+  /** Se activa si la API rechaza el esquema por tamaño; desde ahí se pide el JSON por instrucción. */
+  private grammarTooLarge = false;
 
   async consolidate(ctx: ConsolidationContext): Promise<ConsolidationOutput> {
     const { user, observations, now } = ctx;

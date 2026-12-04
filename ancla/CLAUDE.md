@@ -23,7 +23,7 @@ No es un agente autónomo: no tiene herramientas libres (no navega, no manda cor
 - **Nunca** subir llaves ni tokens. Las variables reales viven en Render (ver `.env.example`).
 - **Privacidad:** son datos íntimos. No registrar el contenido de los mensajes ni números de teléfono en logs. Mantener `/olvidar todo` funcionando y actualizar `src/privacy.ts` si cambia qué se guarda.
 - **Tono (`src/prompt.ts`):** amiga cercana, mensajes cortos, cero culpa, sin jerga forzada, sin abreviaciones tipo "pa'l", botones sin género. No debilitar el protocolo de crisis ni los límites (no es servicio médico).
-- **Si cambias la salida del modelo:** actualizar a la vez `OUTPUT_SCHEMA` y `normalizeOutput` (brain.ts), `types.ts`, el prompt y las pruebas.
+- **Si cambias la salida del modelo:** actualizar a la vez `OUTPUT_SCHEMA` y `normalizeOutput` (brain.ts), `types.ts`, el prompt y las pruebas. **El esquema tiene un tamaño máximo** ("The compiled grammar is too large"): el 4 de diciembre de 2026 las listas lo pasaron y todos los mensajes fallaron. Prefiere campos de texto simple (como `list_ops` "agregar|súper|leche" o `estimate_ops` "t2=15") a objetos anidados y enums nuevos. Si la API lo rechaza igual, `ClaudeBrain` reintenta sin formato estricto (esquema como instrucción) y lo avisa en los registros.
 - **Si cambias datos guardados:** actualizar `supabase/schema.sql` **con sentencias `alter table ... if not exists`**, porque la base real ya existe (se creó pegando el SQL a mano en Supabase) y nadie corre migraciones automáticas.
 - Las pruebas usan un cerebro falso (`FakeBrain`); las que dependen de variables de entorno van en archivos propios.
 - Modelo por defecto `claude-opus-5-5` (variable `ANTHROPIC_MODEL`), con `fallbacks: "default"`.
