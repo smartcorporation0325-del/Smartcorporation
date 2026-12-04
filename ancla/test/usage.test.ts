@@ -17,6 +17,8 @@ test("costo por llamada con los precios de cada modelo", () => {
   // Un modelo desconocido se cuenta caro
   assert.ok(costUsd({ model: "otro", inputTokens: 1000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }) >= 0.01);
   assert.equal(voiceCostUsd(900), 0.015);
+  // Escritura de caché de 1 h: 2 × la entrada (Opus 5.5: $8 por millón)
+  assert.equal(costUsd({ model: "claude-opus-5-5", inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 1_000_000 }), 8);
 });
 
 class MeteredBrain implements Brain {

@@ -39,6 +39,7 @@ type ApiUsage = {
   output_tokens: number;
   cache_read_input_tokens?: number | null;
   cache_creation_input_tokens?: number | null;
+  cache_creation?: { ephemeral_1h_input_tokens?: number | null } | null;
 };
 
 /** Tokens de una respuesta de la API (con el modelo que de verdad respondió, por si hubo respaldo). */
@@ -48,7 +49,9 @@ function usageOf(response: { model?: string; usage: ApiUsage }, requested: strin
     inputTokens: response.usage.input_tokens,
     outputTokens: response.usage.output_tokens,
     cacheReadTokens: response.usage.cache_read_input_tokens ?? 0,
-    cacheWriteTokens: response.usage.cache_creation_input_tokens ?? 0,
+    // La escritura de 1 h cuesta más que la de 5 min: se cuentan por separado.
+    cacheWriteTokens: Math.max(0, (response.usage.cache_creation_input_tokens ?? 0) - (response.usage.cache_creation?.ephemeral_1h_input_tokens ?? 0)),
+    cacheWrite1hTokens: response.usage.cache_creation?.ephemeral_1h_input_tokens ?? 0,
   };
 }
 
@@ -569,7 +572,7 @@ export class ClaudeBrain implements Brain {
           max_tokens: plan.maxTokens,
           ...(withFallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
           system: [
-            { type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } },
+            { type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral", ttl: config.cacheTtl } },
             // Sin formato estricto, el esquema va como instrucción (plan B si la API lo rechaza por tamaño).
             ...(strict ? [] : [{ type: "text" as const, text: `Responde SOLO con un objeto JSON (sin texto antes ni después) que cumpla este esquema:\n${JSON.stringify(OUTPUT_SCHEMA)}` }]),
           ],
@@ -596,7 +599,7 @@ export class ClaudeBrain implements Brain {
     this.log?.(
       `turno: modo=${mode} modelo=${plan.model} esfuerzo=${plan.effort} ${Date.now() - started}ms ` +
         `entrada=${response.usage.input_tokens} salida=${response.usage.output_tokens} ` +
-        `cache=${response.usage.cache_read_input_tokens ?? 0} costo=US$${costUsd(usage).toFixed(4)}`,
+        `cache=${response.usage.cache_read_input_tokens ?? 0} escritura=${response.usage.cache_creation_input_tokens ?? 0} costo=US$${costUsd(usage).toFixed(4)}`,
     );
 
     if (response.stop_reason === "refusal") {

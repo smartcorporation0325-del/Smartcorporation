@@ -63,6 +63,7 @@ test("cada modo manda a Claude el modelo, el esfuerzo y el límite que le corres
   assert.equal(normal.body.output_config.effort, "low");
   assert.equal(normal.body.max_tokens, 8000);
   assert.equal(normal.body.fallbacks, "default");
+  assert.deepEqual(normal.body.system[0].cache_control, { type: "ephemeral", ttl: "1h" }, "caché de 1 hora para las instrucciones");
   assert.ok((normal.beta ?? "").includes("server-side-fallback-2026-07-01"));
   // profundo: mismo modelo (no se configuró otro), más razonamiento y más espacio
   assert.equal(deep.body.model, "claude-opus-5-5");
@@ -75,7 +76,7 @@ test("cada modo manda a Claude el modelo, el esfuerzo y el límite que le corres
 
   // El registro trae solo cifras y nombres, nunca contenido ni teléfonos
   assert.equal(logs.length, 4);
-  assert.match(logs[2], /^turno: modo=deep modelo=claude-opus-5-5 esfuerzo=xhigh \d+ms entrada=1200 salida=80 cache=1000 costo=US\$0\.0170$/);
+  assert.match(logs[2], /^turno: modo=deep modelo=claude-opus-5-5 esfuerzo=xhigh \d+ms entrada=1200 salida=80 cache=1000 escritura=0 costo=US\$0\.0170$/);
   assert.doesNotMatch(logs.join("\n"), /hola|58412/);
 });
 

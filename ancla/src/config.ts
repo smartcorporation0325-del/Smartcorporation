@@ -10,6 +10,9 @@ export const config = {
   // Claude
   model: env("ANTHROPIC_MODEL", "claude-opus-5-5"),
   effort: env("ANTHROPIC_EFFORT", "low") as "low" | "medium" | "high",
+  // Cuánto dura en caché la parte fija (instrucciones de Ancla). Con "1h", los mensajes espaciados
+  // (más de 5 min entre uno y otro, lo normal en WhatsApp) siguen leyendo del caché, que cuesta ~20 veces menos.
+  cacheTtl: (env("ANTHROPIC_CACHE_TTL", "1h") === "5m" ? "5m" : "1h") as "5m" | "1h",
   // Modos de respuesta (ver src/modes.ts). Vacío = usar el modelo principal.
   fastModel: env("ANTHROPIC_FAST_MODEL"),
   deepModel: env("ANTHROPIC_DEEP_MODEL"),

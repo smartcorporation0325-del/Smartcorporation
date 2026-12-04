@@ -6,7 +6,8 @@ export interface Usage {
   inputTokens: number; // sin caché
   outputTokens: number; // incluye el razonamiento
   cacheReadTokens: number;
-  cacheWriteTokens: number;
+  cacheWriteTokens: number; // escritura de caché de 5 min
+  cacheWrite1hTokens?: number; // escritura de caché de 1 h (cuesta 2 × la entrada)
 }
 
 interface Price {
@@ -32,7 +33,11 @@ const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
 export function costUsd(u: Usage): number {
   const p = PRICES.find(([re]) => re.test(u.model))?.[1] ?? FALLBACK_PRICE;
   return round6(
-    (u.inputTokens * p.input + u.outputTokens * p.output + u.cacheReadTokens * p.cacheRead + u.cacheWriteTokens * p.cacheWrite) /
+    (u.inputTokens * p.input +
+      u.outputTokens * p.output +
+      u.cacheReadTokens * p.cacheRead +
+      u.cacheWriteTokens * p.cacheWrite +
+      (u.cacheWrite1hTokens ?? 0) * p.input * 2) /
       1_000_000,
   );
 }
