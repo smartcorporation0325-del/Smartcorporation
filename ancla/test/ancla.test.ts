@@ -421,6 +421,12 @@ test("cada noche consolida lo observado en rutinas y perfil", async () => {
   assert.deepEqual(u.routines, ["A media tarde se distrae con redes"]);
   assert.equal(u.profile, "Creativa y muy sensible a la presión.");
   assert.equal(sender.sent.length, 2, "el cierre del día se manda en ambos ticks");
+
+  // Al día siguiente, sin nada nuevo (no usó Ancla), no se vuelve a analizar
+  const next = new Date("2026-11-25T03:10:00Z");
+  await store.updateUser(user.id, { lastEveningDate: null, lastInboundAt: "2026-11-24T20:00:00Z" });
+  await runTick(deps, next);
+  assert.equal(brain.consolidations.length, 1);
 });
 
 test("/olvidar pide confirmación y /olvidar todo borra lo aprendido", async () => {

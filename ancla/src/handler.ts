@@ -328,6 +328,9 @@ export async function consolidate(deps: Deps, user: User, now: Date): Promise<bo
   const since = new Date(now.getTime() - OBSERVATION_DAYS_TO_CONSOLIDATE * DAY_MS).toISOString();
   const observations = await deps.store.listObservationsSince(user.id, since, 150);
   if (observations.length < 3) return false; // todavía no hay material para sacar patrones
+  // Si hoy no hubo nada nuevo (no usó Ancla), no se vuelve a analizar lo mismo: cuesta y no aprende nada.
+  const dayAgo = new Date(now.getTime() - DAY_MS).toISOString();
+  if (!observations.some((o) => o.at >= dayAgo)) return false;
 
   const out = await deps.brain.consolidate({ user, observations, now, onUsage: (u) => recordUsage(deps.store, user.id, "memory", u) });
   const patch: Partial<User> = {};
