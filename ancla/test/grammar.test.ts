@@ -68,3 +68,23 @@ test("si la API dice que la gramática es muy grande, reintenta sin formato estr
   assert.equal(bodies.length, 3);
   assert.equal(bodies[2].output_config.format, undefined);
 });
+
+test("contexto más liviano: solo los últimos 12 mensajes y los muy largos recortados", async () => {
+  const { buildMessages } = await import("../src/brain.ts");
+  const history = Array.from({ length: 30 }, (_, i) => ({
+    userId: "u", role: (i % 2 ? "assistant" : "user") as "user" | "assistant", text: i === 29 ? "x".repeat(2000) : `m${i}`, createdAt: "",
+  }));
+  const msgs = buildMessages({
+    user: {
+      id: "u", phone: "584120000000", name: "", timezone: "America/Caracas", morningTime: "08:30", eveningTime: "21:00",
+      proactive: true, energy: "unknown", focusItemId: null, notes: [], voice: "", routines: [], profile: "",
+      people: [], lastInboundAt: null, lastMorningDate: null, lastEveningDate: null, checkinAt: null, createdAt: "",
+    },
+    items: [], history, reminders: [], observations: [], doneToday: 0,
+    now: new Date("2026-12-10T14:00:00Z"), input: { type: "message", text: "hola" },
+  });
+  const text = JSON.stringify(msgs);
+  assert.ok(!text.includes('"m17"'), "lo más viejo no se manda");
+  assert.ok(text.includes('"m18"'));
+  assert.ok(!text.includes("x".repeat(800)), "un mensaje enorme se recorta");
+});

@@ -8,7 +8,8 @@ import { nextOccurrence } from "./recurrence.ts";
 import { isValidTime, isValidTimeZone, localMidnightIso, localToIso } from "./time.ts";
 import type { BrainOutput, Item, ListItem, Reminder, TurnInput, User } from "./types.ts";
 
-const HISTORY_LIMIT = 40;
+// Mensajes que se cargan (los últimos de la conversación + "lo que te dijo hoy"). Menos contexto = cada respuesta cuesta menos.
+const HISTORY_LIMIT = 24;
 const MAX_NOTES = 40;
 const MAX_ROUTINES = 30;
 const MAX_PEOPLE = 40;

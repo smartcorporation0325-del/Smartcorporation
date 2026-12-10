@@ -325,7 +325,7 @@ export function buildContext(ctx: BrainContext): string {
     for (const li of ctx.lists) byList.set(li.list, [...(byList.get(li.list) ?? []), li.text]);
     lines.push("Sus listas:");
     for (const [name, texts] of byList) {
-      const shown = texts.slice(0, 40);
+      const shown = texts.slice(0, 25);
       lines.push(`- ${name} (${texts.length}): ${shown.join("; ")}${texts.length > shown.length ? "; …" : ""}`);
     }
   }
@@ -344,18 +344,18 @@ export function buildContext(ctx: BrainContext): string {
   const todays = ctx.history
     .filter((m) => m.role === "user" && !Number.isNaN(Date.parse(m.createdAt)))
     .filter((m) => localParts(new Date(m.createdAt), user.timezone).date === local.date)
-    .slice(-20);
+    .slice(-12);
   if (todays.length) {
     lines.push(
       "Lo que ella te dijo hoy (con hora):",
       ...todays.map(
-        (m) => `- ${localParts(new Date(m.createdAt), user.timezone).time} ${m.text.replace(/\s+/g, " ").slice(0, 160)}`,
+        (m) => `- ${localParts(new Date(m.createdAt), user.timezone).time} ${m.text.replace(/\s+/g, " ").slice(0, 120)}`,
       ),
     );
   }
   if (ctx.observations.length) {
     lines.push("Lo que has observado de ella estos días (día, hora local, estado, actividad):");
-    for (const o of ctx.observations.slice(-25)) {
+    for (const o of ctx.observations.slice(-12)) {
       const p = localParts(new Date(o.at), user.timezone);
       lines.push(`- ${p.weekday.slice(0, 3)} ${p.time} ${o.state}${o.activity ? ` — ${o.activity}` : ""}${o.note ? ` (${o.note})` : ""}`);
     }
@@ -401,9 +401,16 @@ export function buildContext(ctx: BrainContext): string {
   return lines.join("\n");
 }
 
+const CONVERSATION_TURNS = 12;
+const MAX_HISTORY_CHARS = 700;
+
 /** Historial reciente como turnos alternos; la API exige que el primero sea del usuario. */
 export function buildMessages(ctx: BrainContext): Anthropic.Beta.BetaMessageParam[] {
-  const messages: Anthropic.Beta.BetaMessageParam[] = ctx.history.slice(-20).map((m) => ({ role: m.role, content: m.text }));
+  // Los últimos 12 mensajes bastan para seguir la conversación; lo más viejo ya está en la memoria (notas, pendientes).
+  // Un mensaje muy largo (un audio transcrito, un plan) se recorta: lo importante ya quedó guardado.
+  const messages: Anthropic.Beta.BetaMessageParam[] = ctx.history
+    .slice(-CONVERSATION_TURNS)
+    .map((m) => ({ role: m.role, content: m.text.length > MAX_HISTORY_CHARS ? `${m.text.slice(0, MAX_HISTORY_CHARS)}…` : m.text }));
   if (messages.length > 0 && messages[0].role === "assistant") {
     messages.unshift({ role: "user", content: "(inicio de la conversación)" });
   }
